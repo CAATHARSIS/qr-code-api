@@ -37,7 +37,7 @@ func (h *QRCodeHandler) CreateSubject(c *gin.Context) {
 
 	subject, err := h.service.CreateSubject(c.Request.Context(), req.Name)
 	if err != nil {
-		h.log.Error("failed to crate subject", slog.String("error", err.Error()))
+		h.log.Error("failed to create subject", slog.String("error", err.Error()))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}
@@ -109,7 +109,7 @@ func (h *QRCodeHandler) UpdateSubject(c *gin.Context) {
 	c.JSON(http.StatusOK, subject)
 }
 
-func (h *QRCodeHandler) DeleteSubjecByID(c *gin.Context) {
+func (h *QRCodeHandler) DeleteSubjectByID(c *gin.Context) {
 	id, err := parseID(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
@@ -123,6 +123,112 @@ func (h *QRCodeHandler) DeleteSubjecByID(c *gin.Context) {
 			return
 		}
 		h.log.Error("failed to delete subject", slog.Int("id", id))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+type groupRequest struct {
+	Name string `json:"name" binding:"required,min=1,max=255"`
+}
+
+func (h *QRCodeHandler) CreateGroup(c *gin.Context) {
+	var req groupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	group, err := h.service.CreateGroup(c.Request.Context(), req.Name)
+	if err != nil {
+		h.log.Error("failed to create group", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, group)
+}
+
+func (h *QRCodeHandler) GetGroupByID(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	group, err := h.service.GetGroupByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "group not found"})
+			return
+		}
+		h.log.Error("failed to get group", slog.Int("id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, group)
+}
+
+func (h *QRCodeHandler) ListGroups(c *gin.Context) {
+	groups, err := h.service.ListGroups(c.Request.Context())
+	if err != nil {
+		h.log.Error("failed to list groups", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	if groups == nil {
+		c.JSON(http.StatusOK, []any{})
+		return
+	}
+
+	c.JSON(http.StatusOK, groups)
+}
+
+func (h *QRCodeHandler) UpdateGroup(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	var req groupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	group, err := h.service.UpdateGroup(c.Request.Context(), id, req.Name)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "group not found"})
+			return
+		}
+		h.log.Error("failed to update group", slog.Int("id", id))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, group)
+}
+
+func (h *QRCodeHandler) DeleteGroupByID(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	err = h.service.DeleteGroupByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "group not found"})
+			return
+		}
+		h.log.Error("failed to delete group", slog.Int("id", id))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}

@@ -44,8 +44,17 @@ func main() {
 			subjects.POST("", handler.CreateSubject)
 			subjects.GET("", handler.ListSubjects)
 			subjects.GET("/:id", handler.GetSubjectByID)
-			subjects.PUT("/:id", handler.DeleteSubjecByID)
-			subjects.DELETE("/:id", handler.DeleteSubjecByID)
+			subjects.PUT("/:id", handler.UpdateSubject)
+			subjects.DELETE("/:id", handler.DeleteSubjectByID)
+		}
+
+		groups := api.Group("/groups")
+		{
+			groups.POST("", handler.CreateGroup)
+			groups.GET("", handler.ListGroups)
+			groups.GET("/:id", handler.GetGroupByID)
+			groups.PUT("/:id", handler.UpdateGroup)
+			groups.DELETE("/:id", handler.DeleteGroupByID)
 		}
 	}
 
