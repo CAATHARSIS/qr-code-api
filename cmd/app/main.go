@@ -1,11 +1,16 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 
 	"github.com/CAATHARSIS/qr-code-api/internal/config"
 	"github.com/CAATHARSIS/qr-code-api/internal/database"
+	"github.com/CAATHARSIS/qr-code-api/internal/handlers"
 	"github.com/CAATHARSIS/qr-code-api/internal/logger"
+	"github.com/CAATHARSIS/qr-code-api/internal/repository"
+	"github.com/CAATHARSIS/qr-code-api/internal/service"
+	"github.com/gin-gonic/gin"
 
 	_ "github.com/lib/pq"
 )
@@ -26,4 +31,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	repo := repository.NewRepository(appDB, log)
+	service := service.NewQRCodeService(repo)
+	handler := handlers.NewQRCodeHandler(service, log)
+
+	r := gin.Default()
+
+	api := r.Group("/api/v1")
+	{
+		subjects := api.Group("/subjects")
+		{
+			subjects.POST("", handler.CreateSubject)
+			subjects.GET("", handler.ListSubjects)
+			subjects.GET("/:id", handler.GetSubjectByID)
+			subjects.PUT("/:id", handler.DeleteSubjecByID)
+			subjects.DELETE("/:id", handler.DeleteSubjecByID)
+		}
+	}
+
+	if err := r.Run(":8080"); err != nil {
+		log.Error("server failed", slog.String("error", err.Error()))
+	}
 }

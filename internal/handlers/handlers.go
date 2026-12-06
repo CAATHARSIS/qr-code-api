@@ -1,0 +1,141 @@
+package handlers
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/CAATHARSIS/qr-code-api/internal/repository"
+	"github.com/CAATHARSIS/qr-code-api/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+type QRCodeHandler struct {
+	service service.QRCodeRepository
+	log     *slog.Logger
+}
+
+func NewQRCodeHandler(service service.QRCodeRepository, log *slog.Logger) *QRCodeHandler {
+	return &QRCodeHandler{
+		service: service,
+		log:     log,
+	}
+}
+
+type subjectRequest struct {
+	Name string `json:"name" binding:"required,min=1,max=255"`
+}
+
+func (h *QRCodeHandler) CreateSubject(c *gin.Context) {
+	var req subjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	subject, err := h.service.CreateSubject(c.Request.Context(), req.Name)
+	if err != nil {
+		h.log.Error("failed to crate subject", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, subject)
+}
+
+func (h *QRCodeHandler) GetSubjectByID(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	subject, err := h.service.GetSubjectByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "subject not found"})
+			return
+		}
+		h.log.Error("failed to get subject", slog.Int("id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, subject)
+}
+
+func (h *QRCodeHandler) ListSubjects(c *gin.Context) {
+	subjects, err := h.service.ListSubjects(c.Request.Context())
+	if err != nil {
+		h.log.Error("failed to list subjects", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	if subjects == nil {
+		c.JSON(http.StatusOK, []any{})
+		return
+	}
+
+	c.JSON(http.StatusOK, subjects)
+}
+
+func (h *QRCodeHandler) UpdateSubject(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	var req subjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	subject, err := h.service.UpdateSubject(c.Request.Context(), id, req.Name)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "subject not found"})
+			return
+		}
+		h.log.Error("failed to update subject", slog.Int("id", id))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, subject)
+}
+
+func (h *QRCodeHandler) DeleteSubjecByID(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parametr"})
+		return
+	}
+
+	err = h.service.DeleteSubjectByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "subject not found"})
+			return
+		}
+		h.log.Error("failed to delete subject", slog.Int("id", id))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func parseID(c *gin.Context) (int, error) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		return 0, errors.New("invalid id")
+	}
+
+	return id, nil
+}
