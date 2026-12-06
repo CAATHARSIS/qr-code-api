@@ -65,6 +65,14 @@ func main() {
 			classrooms.PUT("/:id", handler.UpdateClassroom)
 			classrooms.DELETE("/:id", handler.DeleteClassroomByID)
 		}
+
+		users := api.Group("/users")
+		{
+			users.POST("", handler.CreateUser)
+			users.GET("/:id", handler.GetUserByID)
+			users.PUT("/:id", handler.UpdateUser)
+			users.DELETE("/:id", handler.DeleteUserByID)
+		}
 	}
 
 	if err := r.Run(":8080"); err != nil {

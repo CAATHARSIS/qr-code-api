@@ -28,6 +28,13 @@ type QRCodeRepository interface {
 	GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error)
 	UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error)
 	ListClassrooms(ctx context.Context) ([]*models.Classroom, error)
+
+	//Users
+	CreateUser(ctx context.Context, user *models.User) (*models.User, error)
+	GetUserByID(ctx context.Context, id int) (*models.User, error)
+	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
+	UpdateUser(ctx context.Context, id int, fullName string, role models.Role) (*models.User, error)
+	DeleteUserByID(ctx context.Context, id int) error
 }
 
 type qrCodeService struct {
@@ -102,4 +109,26 @@ func (s *qrCodeService) UpdateClassroom(ctx context.Context, id int, name string
 
 func (s *qrCodeService) ListClassrooms(ctx context.Context) ([]*models.Classroom, error) {
 	return s.repo.ListClassrooms(ctx)
+}
+
+//Users
+
+func (s *qrCodeService) CreateUser(ctx context.Context, user *models.User) (*models.User, error){
+	return s.repo.CreateUser(ctx, user)
+}
+
+func (s *qrCodeService) GetUserByEmail(ctx context.Context, email string) (*models.User, error){
+	return s.repo.GetUserByEmail(ctx, email)
+}
+
+func (s *qrCodeService) UpdateUser(ctx context.Context, id int, fullName string, role models.Role) (*models.User, error){
+	return s.repo.UpdateUser(ctx, id, fullName, role)
+}
+
+func (s *qrCodeService) DeleteUserByID(ctx context.Context, id int) error{
+	return s.repo.DeleteUserByID(ctx, id)
+}
+
+func (s *qrCodeService) GetUserByID(ctx context.Context, id int) (*models.User, error){
+	return s.repo.GetUserByID(ctx, id)
 }

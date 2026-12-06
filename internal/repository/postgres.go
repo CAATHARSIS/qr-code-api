@@ -36,6 +36,13 @@ type Repository interface {
 	GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error)
 	UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error)
 	ListClassrooms(ctx context.Context) ([]*models.Classroom, error)
+
+	//Users
+	CreateUser(ctx context.Context, user *models.User) (*models.User, error)
+	GetUserByID(ctx context.Context, id int) (*models.User, error)
+	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
+	UpdateUser(ctx context.Context, id int, fullName string, role models.Role) (*models.User, error)
+	DeleteUserByID(ctx context.Context, id int) error
 }
 
 type repository struct {
@@ -383,4 +390,119 @@ func (r *repository) ListClassrooms(ctx context.Context) ([]*models.Classroom, e
 	}
 
 	return classrooms, nil
+}
+
+//Users
+
+var (
+	ErrDuplicateEmail = errors.New("email already exists")
+)
+
+func (r *repository) CreateUser(ctx context.Context, user *models.User) (*models.User, error) {
+	query := `
+		INSERT INTO users (email, password_hash, full_name, role)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, email, full_name, role
+	`
+
+	var created models.User
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		user.Email,
+		user.PasswordHash,
+		user.FullName,
+		user.Role,
+	).Scan(
+		&created.ID,
+		&created.Email,
+		&created.FullName,
+		&created.Role,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &created, nil
+}
+
+func (r *repository) GetUserByID(ctx context.Context, id int) (*models.User, error) {
+	query := `
+		SELECT id, email, password_hash, full_name, role
+		FROM users
+		WHERE id = $1
+	`
+
+	var user models.User
+	err := r.db.GetContext(ctx, &user, query, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+func (r *repository) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
+	query := `
+		SELECT id, email, password_hash, full_name, role
+		FROM users
+		WHERE email = $1
+	`
+
+	var user models.User
+	err := r.db.GetContext(ctx, &user, query, email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+func (r *repository) UpdateUser(ctx context.Context, id int, fullName string, role models.Role) (*models.User, error) {
+	query := `
+		UPDATE users
+		SET full_name = $1, role = $2
+		WHERE id = $3
+		RETURNING id, email, full_name, role
+	`
+
+	var user models.User
+	err := r.db.QueryRowContext(ctx, query, fullName, role, id).Scan(
+		&user.ID,
+		&user.Email,
+		&user.FullName,
+		&user.Role,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+func (r *repository) DeleteUserByID(ctx context.Context, id int) error {
+	result, err := r.db.ExecContext(ctx, "DELETE FROM users WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+
+	return nil
 }

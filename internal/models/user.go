@@ -3,8 +3,9 @@ package models
 type User struct {
 	ID int `json:"id"`
 	Email string `json:"email"`
-	PasswordHash string `json:"password_hash"`
+	PasswordHash string `json:"-"`
 	FullName string `json:"full_name"`
+	Role Role `json:"role"`
 }
 
 type Role string

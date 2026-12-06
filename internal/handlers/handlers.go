@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/CAATHARSIS/qr-code-api/internal/models"
 	"github.com/CAATHARSIS/qr-code-api/internal/repository"
 	"github.com/CAATHARSIS/qr-code-api/internal/service"
 
+	"golang.org/x/crypto/bcrypt"
 	"github.com/gin-gonic/gin"
 )
 
@@ -335,6 +337,121 @@ func (h *QRCodeHandler) DeleteClassroomByID(c *gin.Context) {
 			return
 		}
 		h.log.Error("failed to delete classroom", slog.Int("id", id))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+type createUserRequest struct {
+	Email    string      `json:"email" binding:"required,email"`
+	Password string      `json:"password" binding:"required,min=6,max=72"`
+	FullName string      `json:"full_name" binding:"required,min=2,max=100"`
+	Role     models.Role `json:"role" binding:"required,oneof=teacher student"`
+}
+type updateUserRequest struct {
+	FullName string      `json:"full_name" binding:"required,min=2,max=100"`
+	Role     models.Role `json:"role" binding:"required,oneof=teacher student"`
+}
+
+func (h *QRCodeHandler) CreateUser(c *gin.Context) {
+	var req createUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		h.log.Error("failed to hash password", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	user := &models.User{
+		Email:        req.Email,
+		PasswordHash: string(hashedPassword),
+		FullName:     req.FullName,
+		Role:         req.Role,
+	}
+
+	createdUser, err := h.service.CreateUser(c.Request.Context(), user)
+	if err != nil {
+		if errors.Is(err, repository.ErrDuplicateEmail) {
+			c.JSON(http.StatusConflict, gin.H{"error": "user with this email already exists"})
+			return
+		}
+		h.log.Error("failed to create user", slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusCreated, createdUser)
+}
+
+func (h *QRCodeHandler) GetUserByID(c *gin.Context) {
+	id, err := parseID(c) // Используем общую функцию из пакета handlers
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	user, err := h.service.GetUserByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		h.log.Error("failed to get user", slog.Int("id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, user)
+}
+
+func (h *QRCodeHandler) UpdateUser(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	var req updateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	user, err := h.service.UpdateUser(c.Request.Context(), id, req.FullName, req.Role)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		h.log.Error("failed to update user", slog.Int("id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, user)
+}
+
+func (h *QRCodeHandler) DeleteUserByID(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	err = h.service.DeleteUserByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		h.log.Error("failed to delete user", slog.Int("id", id), slog.String("error", err.Error()))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}
