@@ -24,11 +24,18 @@ type Repository interface {
 	ListSubjects(ctx context.Context) ([]*models.Subject, error)
 
 	//Groups
-	CreateGroup(ctx context.Context, name string) (*models.Subject, error)
+	CreateGroup(ctx context.Context, name string) (*models.Group, error)
 	DeleteGroupByID(ctx context.Context, id int) error
-	GetGroupByID(ctx context.Context, id int) (*models.Subject, error)
-	UpdateGroup(ctx context.Context, id int, name string) (*models.Subject, error)
-	ListGroups(ctx context.Context) ([]*models.Subject, error)
+	GetGroupByID(ctx context.Context, id int) (*models.Group, error)
+	UpdateGroup(ctx context.Context, id int, name string) (*models.Group, error)
+	ListGroups(ctx context.Context) ([]*models.Group, error)
+
+	//Classrooms
+	CreateClassroom(ctx context.Context, name string) (*models.Classroom, error)
+	DeleteClassroomByID(ctx context.Context, id int) error
+	GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error)
+	UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error)
+	ListClassrooms(ctx context.Context) ([]*models.Classroom, error)
 }
 
 type repository struct {
@@ -154,24 +161,24 @@ func (r *repository) ListSubjects(ctx context.Context) ([]*models.Subject, error
 
 // Groups
 
-func (r *repository) CreateGroup(ctx context.Context, name string) (*models.Subject, error) {
+func (r *repository) CreateGroup(ctx context.Context, name string) (*models.Group, error) {
 	query := `
 		INSERT INTO groups (name)
 		VALUES ($1)
 		RETURNING id, name
 	`
 
-	var subject models.Subject
+	var group models.Group
 	err := r.db.QueryRowContext(ctx, query, name).Scan(
-		&subject.ID,
-		&subject.Name,
+		&group.ID,
+		&group.Name,
 	)
 
 	if err != nil {
 		return nil, err
 	}
 
-	return &subject, nil
+	return &group, nil
 }
 
 func (r *repository) DeleteGroupByID(ctx context.Context, id int) error {
@@ -190,7 +197,7 @@ func (r *repository) DeleteGroupByID(ctx context.Context, id int) error {
 	return nil
 }
 
-func (r *repository) GetGroupByID(ctx context.Context, id int) (*models.Subject, error) {
+func (r *repository) GetGroupByID(ctx context.Context, id int) (*models.Group, error) {
 	query := `
 		SELECT
 			id,
@@ -201,11 +208,11 @@ func (r *repository) GetGroupByID(ctx context.Context, id int) (*models.Subject,
 			id = $1
 	`
 
-	var subject models.Subject
+	var group models.Group
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&subject.ID,
-		&subject.Name,
+		&group.ID,
+		&group.Name,
 	)
 
 	if err == sql.ErrNoRows {
@@ -215,10 +222,10 @@ func (r *repository) GetGroupByID(ctx context.Context, id int) (*models.Subject,
 		return nil, err
 	}
 
-	return &subject, nil
+	return &group, nil
 }
 
-func (r *repository) UpdateGroup(ctx context.Context, id int, name string) (*models.Subject, error) {
+func (r *repository) UpdateGroup(ctx context.Context, id int, name string) (*models.Group, error) {
 	query := `
 		UPDATE
 			groups
@@ -231,10 +238,10 @@ func (r *repository) UpdateGroup(ctx context.Context, id int, name string) (*mod
 			name
 	`
 
-	var subject models.Subject
+	var group models.Group
 	err := r.db.QueryRowContext(ctx, query, name, id).Scan(
-		&subject.ID,
-		&subject.Name,
+		&group.ID,
+		&group.Name,
 	)
 
 	if err == sql.ErrNoRows {
@@ -244,10 +251,10 @@ func (r *repository) UpdateGroup(ctx context.Context, id int, name string) (*mod
 		return nil, err
 	}
 
-	return &subject, nil
+	return &group, nil
 }
 
-func (r *repository) ListGroups(ctx context.Context) ([]*models.Subject, error) {
+func (r *repository) ListGroups(ctx context.Context) ([]*models.Group, error) {
 	query := `
 		SELECT
 			id,
@@ -256,11 +263,124 @@ func (r *repository) ListGroups(ctx context.Context) ([]*models.Subject, error) 
 			groups
 	`
 
-	var subjects []*models.Subject
-	err := r.db.SelectContext(ctx, &subjects, query)
+	var groups []*models.Group
+	err := r.db.SelectContext(ctx, &groups, query)
 	if err != nil {
 		return nil, err
 	}
 
-	return subjects, nil
+	return groups, nil
+}
+
+//Classrooms
+
+func (r *repository) CreateClassroom(ctx context.Context, name string) (*models.Classroom, error) {
+	query := `
+		INSERT INTO classrooms (name)
+		VALUES ($1)
+		RETURNING id, name
+	`
+
+	var classroom models.Classroom
+	err := r.db.QueryRowContext(ctx, query, name).Scan(
+		&classroom.ID,
+		&classroom.Name,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &classroom, nil
+}
+
+func (r *repository) DeleteClassroomByID(ctx context.Context, id int) error {
+	result, err := r.db.ExecContext(ctx, "DELETE FROM Classrooms WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+
+	return nil
+}
+
+func (r *repository) GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error) {
+	query := `
+		SELECT
+			id,
+			name
+		FROM
+			classrooms
+		WHERE
+			id = $1
+	`
+
+	var classroom models.Classroom
+
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&classroom.ID,
+		&classroom.Name,
+	)
+
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &classroom, nil
+}
+
+func (r *repository) UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error) {
+	query := `
+		UPDATE
+			classrooms
+		SET
+			name = $1
+		WHERE
+			id = $2
+		RETURNING
+			id,
+			name
+	`
+
+	var classroom models.Classroom
+	err := r.db.QueryRowContext(ctx, query, name, id).Scan(
+		&classroom.ID,
+		&classroom.Name,
+	)
+
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &classroom, nil
+}
+
+func (r *repository) ListClassrooms(ctx context.Context) ([]*models.Classroom, error) {
+	query := `
+		SELECT
+			id,
+			name
+		FROM
+			classrooms
+	`
+
+	var classrooms []*models.Classroom
+	err := r.db.SelectContext(ctx, &classrooms, query)
+	if err != nil {
+		return nil, err
+	}
+
+	return classrooms, nil
 }

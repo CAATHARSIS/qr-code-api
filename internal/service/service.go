@@ -16,11 +16,18 @@ type QRCodeRepository interface {
 	ListSubjects(ctx context.Context) ([]*models.Subject, error)
 
 	//Groups
-	CreateGroup(ctx context.Context, name string) (*models.Subject, error)
+	CreateGroup(ctx context.Context, name string) (*models.Group, error)
 	DeleteGroupByID(ctx context.Context, id int) error
-	GetGroupByID(ctx context.Context, id int) (*models.Subject, error)
-	UpdateGroup(ctx context.Context, id int, name string) (*models.Subject, error)
-	ListGroups(ctx context.Context) ([]*models.Subject, error)
+	GetGroupByID(ctx context.Context, id int) (*models.Group, error)
+	UpdateGroup(ctx context.Context, id int, name string) (*models.Group, error)
+	ListGroups(ctx context.Context) ([]*models.Group, error)
+
+	//Classrooms
+	CreateClassroom(ctx context.Context, name string) (*models.Classroom, error)
+	DeleteClassroomByID(ctx context.Context, id int) error
+	GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error)
+	UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error)
+	ListClassrooms(ctx context.Context) ([]*models.Classroom, error)
 }
 
 type qrCodeService struct {
@@ -55,7 +62,7 @@ func (s *qrCodeService) ListSubjects(ctx context.Context) ([]*models.Subject, er
 
 //Groups
 
-func (s *qrCodeService) CreateGroup(ctx context.Context, name string) (*models.Subject, error) {
+func (s *qrCodeService) CreateGroup(ctx context.Context, name string) (*models.Group, error) {
 	return s.repo.CreateGroup(ctx, name)
 }
 
@@ -63,14 +70,36 @@ func (s *qrCodeService) DeleteGroupByID(ctx context.Context, id int) error {
 	return s.repo.DeleteGroupByID(ctx, id)
 }
 
-func (s *qrCodeService) GetGroupByID(ctx context.Context, id int) (*models.Subject, error) {
+func (s *qrCodeService) GetGroupByID(ctx context.Context, id int) (*models.Group, error) {
 	return s.repo.GetGroupByID(ctx, id)
 }
 
-func (s *qrCodeService) UpdateGroup(ctx context.Context, id int, name string) (*models.Subject, error) {
+func (s *qrCodeService) UpdateGroup(ctx context.Context, id int, name string) (*models.Group, error) {
 	return s.repo.UpdateGroup(ctx, id, name)
 }
 
-func (s *qrCodeService) ListGroups(ctx context.Context) ([]*models.Subject, error) {
+func (s *qrCodeService) ListGroups(ctx context.Context) ([]*models.Group, error) {
 	return s.repo.ListGroups(ctx)
+}
+
+//Classrooms
+
+func (s *qrCodeService) CreateClassroom(ctx context.Context, name string) (*models.Classroom, error) {
+	return s.repo.CreateClassroom(ctx, name)
+}
+
+func (s *qrCodeService) DeleteClassroomByID(ctx context.Context, id int) error {
+	return s.repo.DeleteClassroomByID(ctx, id)
+}
+
+func (s *qrCodeService) GetClassroomByID(ctx context.Context, id int) (*models.Classroom, error) {
+	return s.repo.GetClassroomByID(ctx, id)
+}
+
+func (s *qrCodeService) UpdateClassroom(ctx context.Context, id int, name string) (*models.Classroom, error) {
+	return s.repo.UpdateClassroom(ctx, id, name)
+}
+
+func (s *qrCodeService) ListClassrooms(ctx context.Context) ([]*models.Classroom, error) {
+	return s.repo.ListClassrooms(ctx)
 }
