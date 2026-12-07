@@ -13,5 +13,5 @@ type Event struct {
 	ClassroomID int `json:"classroom_id"`
 	StartTime time.Time `json:"start_time"`
 	EndTime time.Time `json:"end_time"`
-	QRSecret uuid.UUID `json:"qr_secret"`
+	QRSecret uuid.UUID `json:"-"`
 }

@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-type Attendance_record struct { 
+type AttendanceRecord struct { 
 	ID        int       `json:"id"`
 	EventID   int       `json:"event_id"`
 	StudentID int       `json:"student_id"`

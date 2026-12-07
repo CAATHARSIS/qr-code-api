@@ -5,21 +5,22 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/CAATHARSIS/qr-code-api/internal/models"
 	"github.com/CAATHARSIS/qr-code-api/internal/repository"
 	"github.com/CAATHARSIS/qr-code-api/internal/service"
 
-	"golang.org/x/crypto/bcrypt"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type QRCodeHandler struct {
-	service service.QRCodeRepository
+	service service.QRCodeService
 	log     *slog.Logger
 }
 
-func NewQRCodeHandler(service service.QRCodeRepository, log *slog.Logger) *QRCodeHandler {
+func NewQRCodeHandler(service service.QRCodeService, log *slog.Logger) *QRCodeHandler {
 	return &QRCodeHandler{
 		service: service,
 		log:     log,
@@ -457,6 +458,181 @@ func (h *QRCodeHandler) DeleteUserByID(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+type createEventRequest struct {
+	SubjectID   int       `json:"subject_id" binding:"required,gt=0"`
+	GroupID     int       `json:"group_id" binding:"required,gt=0"`
+	TeacherID   int       `json:"teacher_id" binding:"required,gt=0"`
+	ClassroomID int       `json:"classroom_id" binding:"required,gt=0"`
+	StartTime   time.Time `json:"start_time" binding:"required"`
+	EndTime     time.Time `json:"end_time" binding:"required"`
+}
+
+type scanQRRequest struct {
+	QRSecret  string `json:"qr_secret" binding:"required"`
+	StudentID int    `json:"student_id" binding:"required,gt=0"`
+}
+
+type manualMarkRequest struct {
+	StudentID int `json:"student_id" binding:"required,gt=0"`
+}
+
+func (h *QRCodeHandler) CreateEvent(c *gin.Context) {
+	var req createEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	event := &models.Event{
+		SubjectID:   req.SubjectID,
+		GroupID:     req.GroupID,
+		TeacherID:   req.TeacherID,
+		ClassroomID: req.ClassroomID,
+		StartTime:   req.StartTime.UTC(),
+		EndTime:     req.EndTime.UTC(),
+	}
+
+	created, err := h.service.CreateEvent(c.Request.Context(), event)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidTime):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, repository.ErrInvalidRef):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid subject_id, group_id, teacher_id or classroom_id"})
+		default:
+			h.log.Error("failed to create event", slog.String("error", err.Error()))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *QRCodeHandler) GetQR(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	secret, err := h.service.GetQRSecret(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+			return
+		}
+		h.log.Error("failed to get qr secret", slog.Int("event_id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"qr_secret": secret.String()})
+}
+
+func (h *QRCodeHandler) RotateQR(c *gin.Context) {
+	id, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	secret, err := h.service.RotateQRSecret(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+			return
+		}
+		h.log.Error("failed to rotate qr secret", slog.Int("event_id", id), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"qr_secret": secret.String()})
+}
+
+func (h *QRCodeHandler) ScanQR(c *gin.Context) {
+	var req scanQRRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	record, err := h.service.ScanQR(c.Request.Context(), req.QRSecret, req.StudentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidQRCode):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid qr code"})
+		case errors.Is(err, service.ErrEventNotActive):
+			c.JSON(http.StatusForbidden, gin.H{"error": "event is not active at this time"})
+		case errors.Is(err, repository.ErrAlreadyMarked):
+			c.JSON(http.StatusConflict, gin.H{"error": "attendance already recorded"})
+		case errors.Is(err, repository.ErrInvalidRef):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "student not found"})
+		default:
+			h.log.Error("failed to scan qr", slog.String("error", err.Error()))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, record)
+}
+
+func (h *QRCodeHandler) MarkManual(c *gin.Context) {
+	eventID, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	var req manualMarkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	record, err := h.service.MarkManual(c.Request.Context(), eventID, req.StudentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		case errors.Is(err, repository.ErrAlreadyMarked):
+			c.JSON(http.StatusConflict, gin.H{"error": "attendance already recorded"})
+		case errors.Is(err, repository.ErrInvalidRef):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "student not found"})
+		default:
+			h.log.Error("failed to mark manual", slog.String("error", err.Error()))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, record)
+}
+
+func (h *QRCodeHandler) ListAttendance(c *gin.Context) {
+	eventID, err := parseID(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id parameter"})
+		return
+	}
+
+	records, err := h.service.GetEventAttendances(c.Request.Context(), eventID)
+	if err != nil {
+		h.log.Error("failed to list attendance", slog.Int("event_id", eventID), slog.String("error", err.Error()))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	if records == nil {
+		c.JSON(http.StatusOK, []any{})
+		return
+	}
+
+	c.JSON(http.StatusOK, records)
 }
 
 func parseID(c *gin.Context) (int, error) {

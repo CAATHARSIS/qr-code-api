@@ -73,6 +73,17 @@ func main() {
 			users.PUT("/:id", handler.UpdateUser)
 			users.DELETE("/:id", handler.DeleteUserByID)
 		}
+
+		events := api.Group("/events")
+		{
+			events.POST("", handler.CreateEvent)
+			events.GET("/:id/qr", handler.GetQR)
+			events.POST("/:id/qr/rotate", handler.RotateQR)
+			events.POST("/:id/attendance", handler.MarkManual)
+			events.GET("/:id/attendance", handler.ListAttendance)
+		}
+
+		api.POST("/attendance/scan", handler.ScanQR)
 	}
 
 	if err := r.Run(":8080"); err != nil {

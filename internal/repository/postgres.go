@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"uuid"
 
 	"github.com/CAATHARSIS/qr-code-api/internal/models"
+	"github.com/lib/pq"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -43,6 +45,14 @@ type Repository interface {
 	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
 	UpdateUser(ctx context.Context, id int, fullName string, role models.Role) (*models.User, error)
 	DeleteUserByID(ctx context.Context, id int) error
+
+	//Event
+	CreateEvent(ctx context.Context, event *models.Event) (*models.Event, error)
+	GetEventByID(ctx context.Context, id int) (*models.Event, error)
+	GetEventByQRSecret(ctx context.Context, secret uuid.UUID) (*models.Event, error)
+	UpdateEventQRSecret(ctx context.Context, id int, newSecret uuid.UUID) error
+	CreateAttendance(ctx context.Context, record *models.AttendanceRecord) (*models.AttendanceRecord, error)
+	ListAttendanceByEvent(ctx context.Context, eventID int) ([]*models.AttendanceRecord, error)
 }
 
 type repository struct {
@@ -505,4 +515,111 @@ func (r *repository) DeleteUserByID(ctx context.Context, id int) error {
 	}
 
 	return nil
+}
+
+//Events
+
+var (
+	ErrAlreadyMarked = errors.New("attendance already marked for this student")
+	ErrInvalidRef    = errors.New("referenced entity does not exist")
+)
+
+func (r *repository) CreateEvent(ctx context.Context, e *models.Event) (*models.Event, error) {
+	query := `
+		INSERT INTO events (subject_id, group_id, teacher_id, classroom_id, start_time, end_time, qr_secret)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, subject_id, group_id, teacher_id, classroom_id, start_time, end_time, qr_secret
+	`
+
+	var created models.Event
+	err := r.db.QueryRowContext(
+		ctx, query,
+		e.SubjectID, e.GroupID, e.TeacherID, e.ClassroomID, e.StartTime, e.EndTime, e.QRSecret,
+	).Scan(
+		&created.ID, &created.SubjectID, &created.GroupID, &created.TeacherID,
+		&created.ClassroomID, &created.StartTime, &created.EndTime, &created.QRSecret,
+	)
+
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+			return nil, ErrInvalidRef
+		}
+		return nil, err
+	}
+
+	return &created, nil
+}
+
+func (r *repository) GetEventByID(ctx context.Context, id int) (*models.Event, error) {
+	query := `SELECT * FROM events WHERE id = $1`
+
+	var event models.Event
+	err := r.db.GetContext(ctx, &event, query, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &event, err
+}
+
+func (r *repository) GetEventByQRSecret(ctx context.Context, secret uuid.UUID) (*models.Event, error) {
+	query := `SELECT * FROM events WHERE qr_secret = $1`
+
+	var event models.Event
+	err := r.db.GetContext(ctx, &event, query, secret)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &event, err
+}
+
+func (r *repository) UpdateEventQRSecret(ctx context.Context, id int, newSecret uuid.UUID) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE events SET qr_secret = $1 WHERE id = $2`, newSecret, id)
+	if err != nil {
+		return err
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *repository) CreateAttendance(ctx context.Context, rec *models.AttendanceRecord) (*models.AttendanceRecord, error) {
+	query := `
+		INSERT INTO attendance_records (event_id, student_id, marked_at, marked_by)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, event_id, student_id, marked_at, marked_by
+	`
+
+	var created models.AttendanceRecord
+	err := r.db.QueryRowContext(
+		ctx, query,
+		rec.EventID, rec.StudentID, rec.MarkedAt, rec.MarkedBy,
+	).Scan(
+		&created.ID, &created.EventID, &created.StudentID, &created.MarkedAt, &created.MarkedBy,
+	)
+
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) {
+			switch pqErr.Code {
+			case "23505":
+				return nil, ErrAlreadyMarked
+			case "23503":
+				return nil, ErrInvalidRef
+			}
+		}
+		return nil, err
+	}
+
+	return &created, nil
+}
+
+func (r *repository) ListAttendanceByEvent(ctx context.Context, eventID int) ([]*models.AttendanceRecord, error) {
+	query := `SELECT * FROM attendance_records WHERE event_id = $1 ORDER BY marked_at ASC`
+
+	var records []*models.AttendanceRecord
+	err := r.db.SelectContext(ctx, &records, query, eventID)
+	return records, err
 }
